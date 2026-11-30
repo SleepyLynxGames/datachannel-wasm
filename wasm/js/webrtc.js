@@ -256,7 +256,7 @@
 
 		wasm_rtcGetMaxDataChannelStream: function(pc) {
 			if(!pc) return 0;
-      var peerConnection = WEBRTC.peerConnectionsMap[pc];
+			var peerConnection = WEBRTC.peerConnectionsMap[pc];
 			if(!peerConnection) return -1;
 			var maxChannels = peerConnection.sctp ? peerConnection.sctp.maxChannels : null;
 			// Before SCTP is up, the same default as libdatachannel.
