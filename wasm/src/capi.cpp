@@ -33,6 +33,7 @@
 #include <chrono>
 #include <cctype>
 #include <cstring>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -424,12 +425,22 @@ int rtcSetMessageCallback(int id, rtcMessageCallbackFunc cb) {
 		return RTC_ERR_INVALID;
 	ch->onMessage = cb;
 
-	// Deliver what arrived before there was somebody to receive it.
+	// Deliver what arrived before there was somebody to receive it. The callback may delete the channel or clear
+	// itself, so the record is looked up again for every message, and what is left goes back to the queue.
 	if (cb && !ch->pending.empty()) {
 		std::vector<rtc::message_variant> pending = std::move(ch->pending);
 		ch->pending.clear();
-		for (const rtc::message_variant &message : pending)
-			deliver(*ch, message);
+		for (auto it = pending.begin(); it != pending.end(); ++it) {
+			ch = findChannel(id);
+			if (!ch)
+				break;
+			if (!ch->onMessage) {
+				ch->pending.insert(ch->pending.begin(), std::make_move_iterator(it),
+				                   std::make_move_iterator(pending.end()));
+				break;
+			}
+			deliver(*ch, *it);
+		}
 	}
 	return RTC_ERR_SUCCESS;
 }
