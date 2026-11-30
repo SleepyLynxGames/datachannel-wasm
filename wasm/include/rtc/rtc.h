@@ -36,6 +36,7 @@
 // - After rtcClosePeerConnection(), the browser reports no more events (no state change to RTC_CLOSED).
 // - A channel received through rtcSetDataChannelCallback() is already live. Its open and closed state is reported by
 //   rtcIsOpen() and rtcIsClosed(), and messages received before rtcSetMessageCallback() are delivered when it is set.
+// - Other messages that arrive while a channel has no message callback are dropped (there is no rtcReceiveMessage()).
 //
 // Everything runs on the browser's single thread.
 
