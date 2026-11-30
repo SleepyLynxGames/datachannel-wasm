@@ -37,6 +37,7 @@ extern int rtcGetDataChannelUnordered(int dc);
 extern int rtcGetDataChannelMaxPacketLifeTime(int dc);
 extern int rtcGetDataChannelMaxRetransmits(int dc);
 extern int rtcIsDataChannelOpen(int dc);
+extern int rtcGetDataChannelMaxMessageSize(int dc);
 extern void rtcSetOpenCallback(int dc, void (*openCallback)(void *));
 extern void rtcSetErrorCallback(int dc, void (*errorCallback)(const char *, void *));
 extern void rtcSetMessageCallback(int dc, void (*messageCallback)(const char *, int, void *));
@@ -145,6 +146,8 @@ size_t DataChannel::bufferedAmount() const {
 
 	return size_t(ret);
 }
+
+size_t DataChannel::maxMessageSize() const { return size_t(rtcGetDataChannelMaxMessageSize(mId)); }
 
 std::string DataChannel::label() const { return mLabel; }
 
