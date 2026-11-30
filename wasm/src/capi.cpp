@@ -48,8 +48,6 @@
 
 namespace {
 
-constexpr int kMaxMessageSize = 65536;
-
 struct PeerRec {
 	int id = 0;
 	std::unique_ptr<rtc::PeerConnection> pc;
@@ -673,9 +671,10 @@ int rtcSetBufferedAmountLowThreshold(int id, int amount) {
 }
 
 int rtcMaxMessageSize(int id) {
-	if (!findChannel(id))
+	ChannelRec *ch = findChannel(id);
+	if (!ch)
 		return RTC_ERR_INVALID;
-	return kMaxMessageSize;
+	return static_cast<int>(ch->dc->maxMessageSize());
 }
 
 int rtcGetDataChannelLabel(int dc, char *buffer, int size) {

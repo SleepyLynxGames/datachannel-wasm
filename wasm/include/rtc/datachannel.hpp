@@ -41,6 +41,7 @@ public:
 	bool isOpen() const override;
 	bool isClosed() const override;
 	size_t bufferedAmount() const override;
+	size_t maxMessageSize() const; // max message size in a call to send
 	string label() const;
 	string protocol() const;
 	Reliability reliability() const;

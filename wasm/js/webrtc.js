@@ -67,10 +67,11 @@
 				return pc;
 			},
 
-			registerDataChannel: function(dataChannel) {
+			registerDataChannel: function(dataChannel, peerConnection) {
 				var dc = WEBRTC.nextId++;
 				WEBRTC.dataChannelsMap[dc] = dataChannel;
 				dataChannel.binaryType = 'arraybuffer';
+				dataChannel.rtcPeerConnection = peerConnection;
 				return dc;
 			},
 
@@ -288,7 +289,7 @@
 
 			try {
 				var channel = peerConnection.createDataChannel(label, datachannelInit);
-				return WEBRTC.registerDataChannel(channel);
+				return WEBRTC.registerDataChannel(channel, peerConnection);
 			} catch(err) {
 				console.error(err);
 				return 0;
@@ -308,7 +309,7 @@
 			var peerConnection = WEBRTC.peerConnectionsMap[pc];
 			peerConnection.ondatachannel = function(evt) {
 				if(peerConnection.rtcUserDeleted) return;
-				var dc = WEBRTC.registerDataChannel(evt.channel);
+				var dc = WEBRTC.registerDataChannel(evt.channel, peerConnection);
 				var userPointer = peerConnection.rtcUserPointer || 0;
 				{{{ makeDynCall('vii', 'dataChannelCallback') }}} (dc, userPointer);
 			};
@@ -422,6 +423,14 @@
 			if(!dc) return 0;
 			var dataChannel = WEBRTC.dataChannelsMap[dc];
 			return dataChannel && dataChannel.readyState == 'open' ? 1 : 0;
+		},
+
+		wasm_rtcGetDataChannelMaxMessageSize: function(dc) {
+			var dataChannel = dc ? WEBRTC.dataChannelsMap[dc] : null;
+			var sctp = dataChannel ? dataChannel.rtcPeerConnection.sctp : null;
+			// Like libdatachannel: the remote maximum capped by the local default of 256 KiB, and 65536 until SCTP is
+			// up. The browser reports Infinity for no limit.
+			return sctp ? Math.min(sctp.maxMessageSize, 262144) : 65536;
 		},
 
 		wasm_rtcGetDataChannelUnordered: function(dc) {
