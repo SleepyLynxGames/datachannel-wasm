@@ -31,6 +31,8 @@
 //   credentials are taken from the server URL (turn:user:pass@host:port, percent-encoded) like in libdatachannel and
 //   handed to the browser separately.
 // - rtcMaxMessageSize() always returns 65536.
+// - rtcSetRemoteDescription() needs the type (offer, answer, pranswer or rollback); NULL, "" and "unspec" return
+//   RTC_ERR_INVALID instead of being guessed from the signaling state.
 // - After rtcClosePeerConnection(), the browser reports no more events (no state change to RTC_CLOSED).
 // - A channel received through rtcSetDataChannelCallback() is already live. Its open and closed state is reported by
 //   rtcIsOpen() and rtcIsClosed(), and messages received before rtcSetMessageCallback() are delivered when it is set.

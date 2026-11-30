@@ -171,7 +171,7 @@
 		},
 
 		wasm_rtcCreatePeerConnection: function(pUrls, pUsernames, pPasswords, nIceServers, relayOnly) {
-			if(!window.RTCPeerConnection) return 0;
+			if(typeof RTCPeerConnection == 'undefined') return 0;
 			var iceServers = [];
 			for(var i = 0; i < nIceServers; ++i) {
 				var heap = Module['HEAPU32'];
@@ -197,7 +197,12 @@
 				iceServers: iceServers,
 				iceTransportPolicy: relayOnly ? "relay" : "all",
 			};
-			return WEBRTC.registerPeerConnection(new RTCPeerConnection(config));
+			try {
+				return WEBRTC.registerPeerConnection(new RTCPeerConnection(config));
+			} catch(err) {
+				console.error(err);
+				return 0;
+			}
 		},
 
 		wasm_rtcDeletePeerConnection: function(pc) {
@@ -278,8 +283,13 @@
 			if (maxRetransmits >= 0) datachannelInit.maxRetransmits = maxRetransmits;
 			else if (maxPacketLifeTime >= 0) datachannelInit.maxPacketLifeTime = maxPacketLifeTime;
 
-			var channel = peerConnection.createDataChannel(label, datachannelInit);
-			return WEBRTC.registerDataChannel(channel);
+			try {
+				var channel = peerConnection.createDataChannel(label, datachannelInit);
+				return WEBRTC.registerDataChannel(channel);
+			} catch(err) {
+				console.error(err);
+				return 0;
+			}
 		},
 
  		wasm_rtcDeleteDataChannel: function(dc) {
@@ -338,10 +348,16 @@
 		},
 
 		wasm_rtcSetRemoteDescription: function(pc, pSdp, pType) {
-			var description = new RTCSessionDescription({
-				sdp: UTF8ToString(pSdp),
-				type: UTF8ToString(pType),
-			});
+			var description;
+			try {
+				description = new RTCSessionDescription({
+					sdp: UTF8ToString(pSdp),
+					type: UTF8ToString(pType),
+				});
+			} catch(err) {
+				console.error(err);
+				return;
+			}
 			var peerConnection = WEBRTC.peerConnectionsMap[pc];
 			peerConnection.setRemoteDescription(description)
 				.then(function() {
@@ -362,10 +378,16 @@
 		},
 
 		wasm_rtcAddRemoteCandidate: function(pc, pCandidate, pSdpMid) {
-			var iceCandidate = new RTCIceCandidate({
-				candidate: UTF8ToString(pCandidate),
-				sdpMid: UTF8ToString(pSdpMid),
-			});
+			var iceCandidate;
+			try {
+				iceCandidate = new RTCIceCandidate({
+					candidate: UTF8ToString(pCandidate),
+					sdpMid: UTF8ToString(pSdpMid),
+				});
+			} catch(err) {
+				console.error(err);
+				return;
+			}
 			var peerConnection = WEBRTC.peerConnectionsMap[pc];
 			peerConnection.addIceCandidate(iceCandidate)
 				.catch(function(err) {
@@ -490,20 +512,25 @@
 			if(!dc) return -1;
 			var dataChannel = WEBRTC.dataChannelsMap[dc];
 			if(dataChannel.readyState != 'open') return -1;
-			if(size >= 0) {
-				var heapBytes = new Uint8Array(Module['HEAPU8'].buffer, pBuffer, size);
-				if(heapBytes.buffer instanceof ArrayBuffer) {
-					dataChannel.send(heapBytes);
+			try {
+				if(size >= 0) {
+					var heapBytes = new Uint8Array(Module['HEAPU8'].buffer, pBuffer, size);
+					if(heapBytes.buffer instanceof ArrayBuffer) {
+						dataChannel.send(heapBytes);
+					} else {
+						var byteArray = new Uint8Array(new ArrayBuffer(size));
+						byteArray.set(heapBytes);
+						dataChannel.send(byteArray);
+					}
+					return size;
 				} else {
-					var byteArray = new Uint8Array(new ArrayBuffer(size));
-					byteArray.set(heapBytes);
-					dataChannel.send(byteArray);
+					var str = UTF8ToString(pBuffer);
+					dataChannel.send(str);
+					return lengthBytesUTF8(str);
 				}
-				return size;
-			} else {
-				var str = UTF8ToString(pBuffer);
-				dataChannel.send(str);
-				return lengthBytesUTF8(str);
+			} catch(err) {
+				console.error(err);
+				return -1;
 			}
 		},
 

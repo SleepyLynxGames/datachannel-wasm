@@ -104,7 +104,19 @@ void PeerConnection::SignalingStateChangeCallback(int state, void *ptr) {
 		p->triggerSignalingStateChange(static_cast<SignalingState>(state));
 }
 
-PeerConnection::PeerConnection(const Configuration &config) {
+PeerConnection::PeerConnection(const Configuration &config) : PeerConnection(config, std::nothrow) {
+	if (!mId)
+		throw std::runtime_error("Failed to create peer connection");
+}
+
+unique_ptr<PeerConnection> PeerConnection::create(const Configuration &config) {
+	unique_ptr<PeerConnection> pc(new PeerConnection(config, std::nothrow));
+	if (!pc->mId)
+		return nullptr;
+	return pc;
+}
+
+PeerConnection::PeerConnection(const Configuration &config, std::nothrow_t) {
 	vector<string> urls;
 	urls.reserve(config.iceServers.size());
 	for (const IceServer &iceServer : config.iceServers) {
@@ -145,7 +157,7 @@ PeerConnection::PeerConnection(const Configuration &config) {
 	                              config.iceServers.size(),
 	                              config.iceTransportPolicy == TransportPolicy::Relay);
 	if (!mId)
-		throw std::runtime_error("WebRTC not supported");
+		return;
 
 	rtcSetUserPointer(mId, this);
 	rtcSetDataChannelCallback(mId, DataChannelCallback);
@@ -232,9 +244,12 @@ shared_ptr<DataChannel> PeerConnection::createDataChannel(const string &label,
 	if (init.negotiated && !init.id)
 		throw std::invalid_argument("Negotiated data channel requires an id");
 
-	return std::make_shared<DataChannel>(rtcCreateDataChannel(
-	    mId, label.c_str(), init.reliability.unordered, maxRetransmits, maxPacketLifeTime,
-	    init.protocol.c_str(), init.negotiated, init.id ? int(*init.id) : 0));
+	int dc = rtcCreateDataChannel(mId, label.c_str(), init.reliability.unordered, maxRetransmits,
+	                              maxPacketLifeTime, init.protocol.c_str(), init.negotiated,
+	                              init.id ? int(*init.id) : 0);
+	if (!dc)
+		return nullptr;
+	return std::make_shared<DataChannel>(dc);
 }
 
 void PeerConnection::setRemoteDescription(const Description &description) {
