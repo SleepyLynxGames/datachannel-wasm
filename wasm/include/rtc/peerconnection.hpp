@@ -86,6 +86,7 @@ public:
 	SignalingState signalingState() const;
 	optional<Description> localDescription() const;
 	optional<Description> remoteDescription() const;
+	uint16_t maxDataChannelId() const;
 
 	shared_ptr<DataChannel> createDataChannel(const string &label, DataChannelInit init = {});
 

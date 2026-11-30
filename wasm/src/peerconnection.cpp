@@ -36,6 +36,7 @@ extern char *rtcGetLocalDescription(int pc);
 extern char *rtcGetLocalDescriptionType(int pc);
 extern char *rtcGetRemoteDescription(int pc);
 extern char *rtcGetRemoteDescriptionType(int pc);
+extern int rtcGetMaxDataChannelStream(int pc);
 extern int rtcCreateDataChannel(int pc, const char *label, bool unordered, int maxRetransmits,
                                 int maxPacketLifeTime, const char *protocol, bool negotiated,
                                 int id);
@@ -205,6 +206,14 @@ optional<Description> PeerConnection::remoteDescription() const {
 	free(sdp);
 	free(type);
 	return description;
+}
+
+uint16_t PeerConnection::maxDataChannelId() const {
+	if (!mId)
+		return 0;
+
+	int maxStream = rtcGetMaxDataChannelStream(mId);
+	return maxStream >= 0 ? static_cast<uint16_t>(maxStream) : 0;
 }
 
 shared_ptr<DataChannel> PeerConnection::createDataChannel(const string &label,

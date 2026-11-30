@@ -342,6 +342,13 @@ int rtcAddRemoteCandidate(int pc, const char *cand, const char *mid) {
 	return RTC_ERR_SUCCESS;
 }
 
+int rtcGetMaxDataChannelStream(int pc) {
+	PeerRec *peer = findPeer(pc);
+	if (!peer)
+		return RTC_ERR_INVALID;
+	return peer->pc->maxDataChannelId();
+}
+
 int rtcCreateDataChannel(int pc, const char *label) {
 	return rtcCreateDataChannelEx(pc, label, nullptr);
 }

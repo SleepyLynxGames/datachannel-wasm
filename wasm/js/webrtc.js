@@ -249,6 +249,14 @@
 			return type;
 		},
 
+		wasm_rtcGetMaxDataChannelStream: function(pc) {
+			if(!pc) return 0;
+      var peerConnection = WEBRTC.peerConnectionsMap[pc];
+			if(!peerConnection) return -1;
+			var maxChannels = peerConnection.sctp ? peerConnection.sctp.maxChannels : null;
+			return typeof maxChannels == 'number' ? Math.max(0, maxChannels - 1) : 65534;
+		},
+
 		wasm_rtcCreateDataChannel: function(pc, pLabel, unordered, maxRetransmits, maxPacketLifeTime, pProtocol, negotiated, id) {
 			if(!pc) return 0;
 			var label = UTF8ToString(pLabel);
