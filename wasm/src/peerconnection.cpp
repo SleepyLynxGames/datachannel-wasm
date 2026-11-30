@@ -209,11 +209,13 @@ optional<Description> PeerConnection::remoteDescription() const {
 }
 
 uint16_t PeerConnection::maxDataChannelId() const {
+	// Without an SCTP association, closed included, libdatachannel returns its default of 1023.
+	const uint16_t defaultMaxStream = 1023;
 	if (!mId)
-		return 0;
+		return defaultMaxStream;
 
 	int maxStream = rtcGetMaxDataChannelStream(mId);
-	return maxStream >= 0 ? static_cast<uint16_t>(maxStream) : 0;
+	return maxStream >= 0 ? static_cast<uint16_t>(maxStream) : defaultMaxStream;
 }
 
 shared_ptr<DataChannel> PeerConnection::createDataChannel(const string &label,
