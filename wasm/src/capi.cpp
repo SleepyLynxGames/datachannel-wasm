@@ -155,12 +155,14 @@ void deliver(ChannelRec &ch, const rtc::message_variant &message) {
 	}
 }
 
-int registerChannel(std::shared_ptr<rtc::DataChannel> dc, bool incoming) {
+// The channel starts with its peer's user pointer, like in libdatachannel.
+int registerChannel(std::shared_ptr<rtc::DataChannel> dc, bool incoming, void *user) {
 	int id = g_nextId++;
 	auto rec = std::make_unique<ChannelRec>();
 	rec->id = id;
 	rec->dc = dc;
 	rec->buffering = incoming;
+	rec->user = user;
 
 	dc->onOpen([id]() {
 		CallbackScope scope;
@@ -392,7 +394,7 @@ int rtcCreatePeerConnection(const rtcConfiguration *config) {
 		PeerRec *peer = findPeer(id);
 		if (!peer)
 			return;
-		int dcId = registerChannel(std::move(dc), true);
+		int dcId = registerChannel(std::move(dc), true, peer->user);
 		if (!peer->onDataChannel) {
 			peer->unclaimedChannels.push_back(dcId);
 			return;
@@ -480,6 +482,9 @@ int rtcSetDataChannelCallback(int pc, rtcDataChannelCallbackFunc cb) {
 				peer->unclaimedChannels.insert(peer->unclaimedChannels.begin(), it, channels.end());
 				break;
 			}
+			// Like at arrival, the channel takes the peer's user pointer as it is when the channel is handed over.
+			if (ChannelRec *ch = findChannel(*it))
+				ch->user = peer->user;
 			peer->onDataChannel(pc, *it, peer->user);
 		}
 	}
@@ -554,7 +559,7 @@ int rtcCreateDataChannelEx(int pc, const char *label, const rtcDataChannelInit *
 	    peer->pc->createDataChannel(label ? label : "", options);
 	if (!dc)
 		return RTC_ERR_FAILURE;
-	return registerChannel(std::move(dc), false);
+	return registerChannel(std::move(dc), false, peer->user);
 }
 
 int rtcDeleteDataChannel(int dc) {
