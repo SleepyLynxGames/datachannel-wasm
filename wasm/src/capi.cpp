@@ -30,6 +30,8 @@
 #include "rtc/rtc.h"
 #include "rtc/rtc.hpp"
 
+#include <emscripten/emscripten.h>
+
 #include <chrono>
 #include <cctype>
 #include <cstring>
@@ -86,6 +88,49 @@ ChannelRec *findChannel(int id) {
 	return it == g_channels.end() ? nullptr : it->second.get();
 }
 
+// A record deleted from inside one of the callbacks below owns the C++ object that is calling out at that moment, so
+// it is only destroyed once control is back in the browser.
+int g_callbackDepth = 0;
+bool g_reapScheduled = false;
+std::vector<std::unique_ptr<PeerRec>> g_deadPeers;
+std::vector<std::unique_ptr<ChannelRec>> g_deadChannels;
+
+struct CallbackScope {
+	CallbackScope() { ++g_callbackDepth; }
+	~CallbackScope() { --g_callbackDepth; }
+	CallbackScope(const CallbackScope &) = delete;
+	CallbackScope &operator=(const CallbackScope &) = delete;
+};
+
+// Closes what the record owns now, like a deletion outside a callback does, while keeping the object alive.
+void closeRecord(PeerRec &rec) { rec.pc->close(); }
+void closeRecord(ChannelRec &rec) { rec.dc->close(); }
+
+void reap(void *) {
+	g_reapScheduled = false;
+	g_deadPeers.clear();
+	g_deadChannels.clear();
+}
+
+template <typename Rec>
+bool eraseRecord(std::unordered_map<int, std::unique_ptr<Rec>> &records,
+                 std::vector<std::unique_ptr<Rec>> &dead, int id) {
+	auto it = records.find(id);
+	if (it == records.end())
+		return false;
+
+	if (g_callbackDepth > 0) {
+		closeRecord(*it->second);
+		dead.push_back(std::move(it->second));
+		if (!g_reapScheduled) {
+			g_reapScheduled = true;
+			emscripten_async_call(reap, nullptr, 0);
+		}
+	}
+	records.erase(it);
+	return true;
+}
+
 void deliver(ChannelRec &ch, const rtc::message_variant &message) {
 	if (!ch.onMessage)
 		return;
@@ -107,11 +152,13 @@ int registerChannel(std::shared_ptr<rtc::DataChannel> dc) {
 	rec->dc = dc;
 
 	dc->onOpen([id]() {
+		CallbackScope scope;
 		ChannelRec *ch = findChannel(id);
 		if (ch && ch->onOpen)
 			ch->onOpen(id, ch->user);
 	});
 	dc->onClosed([id]() {
+		CallbackScope scope;
 		ChannelRec *ch = findChannel(id);
 		if (!ch)
 			return;
@@ -120,11 +167,13 @@ int registerChannel(std::shared_ptr<rtc::DataChannel> dc) {
 			ch->onClosed(id, ch->user);
 	});
 	dc->onError([id](std::string error) {
+		CallbackScope scope;
 		ChannelRec *ch = findChannel(id);
 		if (ch && ch->onError)
 			ch->onError(id, error.c_str(), ch->user);
 	});
 	dc->onMessage([id](rtc::message_variant message) {
+		CallbackScope scope;
 		ChannelRec *ch = findChannel(id);
 		if (!ch)
 			return;
@@ -135,6 +184,7 @@ int registerChannel(std::shared_ptr<rtc::DataChannel> dc) {
 		deliver(*ch, message);
 	});
 	dc->onBufferedAmountLow([id]() {
+		CallbackScope scope;
 		ChannelRec *ch = findChannel(id);
 		if (ch && ch->onBufferedLow)
 			ch->onBufferedLow(id, ch->user);
@@ -230,6 +280,7 @@ int rtcCreatePeerConnection(const rtcConfiguration *config) {
 	rec->pc = std::make_unique<rtc::PeerConnection>(rtcConfig);
 
 	rec->pc->onLocalDescription([id](const rtc::Description &description) {
+		CallbackScope scope;
 		PeerRec *peer = findPeer(id);
 		if (!peer || !peer->onDescription)
 			return;
@@ -238,6 +289,7 @@ int rtcCreatePeerConnection(const rtcConfiguration *config) {
 		peer->onDescription(id, sdp.c_str(), type.c_str(), peer->user);
 	});
 	rec->pc->onLocalCandidate([id](const rtc::Candidate &candidate) {
+		CallbackScope scope;
 		PeerRec *peer = findPeer(id);
 		if (!peer || !peer->onCandidate)
 			return;
@@ -246,17 +298,20 @@ int rtcCreatePeerConnection(const rtcConfiguration *config) {
 		peer->onCandidate(id, text.c_str(), mid.c_str(), peer->user);
 	});
 	rec->pc->onStateChange([id](rtc::PeerConnection::State state) {
+		CallbackScope scope;
 		PeerRec *peer = findPeer(id);
 		if (peer && peer->onState)
 			peer->onState(id, static_cast<rtcState>(static_cast<int>(state)), peer->user);
 	});
 	rec->pc->onGatheringStateChange([id](rtc::PeerConnection::GatheringState state) {
+		CallbackScope scope;
 		PeerRec *peer = findPeer(id);
 		if (peer && peer->onGathering)
 			peer->onGathering(id, static_cast<rtcGatheringState>(static_cast<int>(state)),
 			                  peer->user);
 	});
 	rec->pc->onDataChannel([id](std::shared_ptr<rtc::DataChannel> dc) {
+		CallbackScope scope;
 		PeerRec *peer = findPeer(id);
 		if (!peer || !peer->onDataChannel)
 			return;
@@ -279,7 +334,7 @@ int rtcClosePeerConnection(int pc) {
 }
 
 int rtcDeletePeerConnection(int pc) {
-	if (!g_peers.erase(pc))
+	if (!eraseRecord(g_peers, g_deadPeers, pc))
 		return RTC_ERR_INVALID;
 	return RTC_ERR_SUCCESS;
 }
@@ -387,7 +442,7 @@ int rtcCreateDataChannelEx(int pc, const char *label, const rtcDataChannelInit *
 }
 
 int rtcDeleteDataChannel(int dc) {
-	if (!g_channels.erase(dc))
+	if (!eraseRecord(g_channels, g_deadChannels, dc))
 		return RTC_ERR_INVALID;
 	return RTC_ERR_SUCCESS;
 }
