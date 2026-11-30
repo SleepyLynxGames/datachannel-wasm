@@ -416,6 +416,12 @@
 			return lengthBytesUTF8(protocol);
 		},
 
+		wasm_rtcIsDataChannelOpen: function(dc) {
+			if(!dc) return 0;
+			var dataChannel = WEBRTC.dataChannelsMap[dc];
+			return dataChannel && dataChannel.readyState == 'open' ? 1 : 0;
+		},
+
 		wasm_rtcGetDataChannelUnordered: function(dc) {
 			if(!dc) return 0;
 			var dataChannel = WEBRTC.dataChannelsMap[dc];
