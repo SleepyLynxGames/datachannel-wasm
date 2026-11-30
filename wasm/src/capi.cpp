@@ -68,7 +68,9 @@ struct ChannelRec {
 	rtcMessageCallbackFunc onMessage = nullptr;
 	rtcBufferedAmountLowCallbackFunc onBufferedLow = nullptr;
 
-	// Messages that arrived before the message callback was set.
+	// Messages that arrived on an incoming channel before its message callback was first set. Anything else that
+	// arrives without a message callback is dropped, so that only channels the application never looked at queue.
+	bool buffering = false;
 	std::vector<rtc::message_variant> pending;
 };
 
@@ -100,11 +102,12 @@ void deliver(ChannelRec &ch, const rtc::message_variant &message) {
 	}
 }
 
-int registerChannel(std::shared_ptr<rtc::DataChannel> dc) {
+int registerChannel(std::shared_ptr<rtc::DataChannel> dc, bool incoming) {
 	int id = g_nextId++;
 	auto rec = std::make_unique<ChannelRec>();
 	rec->id = id;
 	rec->dc = dc;
+	rec->buffering = incoming;
 
 	dc->onOpen([id]() {
 		ChannelRec *ch = findChannel(id);
@@ -129,7 +132,8 @@ int registerChannel(std::shared_ptr<rtc::DataChannel> dc) {
 		if (!ch)
 			return;
 		if (!ch->onMessage) {
-			ch->pending.push_back(std::move(message));
+			if (ch->buffering)
+				ch->pending.push_back(std::move(message));
 			return;
 		}
 		deliver(*ch, message);
@@ -260,7 +264,7 @@ int rtcCreatePeerConnection(const rtcConfiguration *config) {
 		PeerRec *peer = findPeer(id);
 		if (!peer || !peer->onDataChannel)
 			return;
-		peer->onDataChannel(id, registerChannel(std::move(dc)), peer->user);
+		peer->onDataChannel(id, registerChannel(std::move(dc), true), peer->user);
 	});
 
 	g_peers[id] = std::move(rec);
@@ -383,7 +387,7 @@ int rtcCreateDataChannelEx(int pc, const char *label, const rtcDataChannelInit *
 	    peer->pc->createDataChannel(label ? label : "", options);
 	if (!dc)
 		return RTC_ERR_FAILURE;
-	return registerChannel(std::move(dc));
+	return registerChannel(std::move(dc), false);
 }
 
 int rtcDeleteDataChannel(int dc) {
@@ -423,6 +427,8 @@ int rtcSetMessageCallback(int id, rtcMessageCallbackFunc cb) {
 	if (!ch)
 		return RTC_ERR_INVALID;
 	ch->onMessage = cb;
+	if (cb)
+		ch->buffering = false;
 
 	// Deliver what arrived before there was somebody to receive it.
 	if (cb && !ch->pending.empty()) {
