@@ -34,11 +34,13 @@
 
 #include <emscripten/emscripten.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cctype>
 #include <cstring>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -227,29 +229,81 @@ std::string percentDecode(const std::string &s) {
 	return out;
 }
 
-// libdatachannel takes TURN credentials inside the URL (turn:user:pass@host:port, percent-encoded), the browser wants
-// them apart from it.
-rtc::IceServer parseIceServer(const char *url) {
-	std::string s(url);
-	std::string username, password;
+// Parses an ICE server URL like libdatachannel does, [scheme:][//][user[:pass]@]host[:port][?transport=...] with the
+// scheme defaulting to stun, so that the same strings work in both. Returns nothing for what libdatachannel rejects, for
+// TURN without both credentials, which browsers reject, and for a port that is not a plain number up to 65535, which
+// libdatachannel parses leniently. The browser then gets a normalised URL from
+// rtc::PeerConnection, with the credentials apart from it.
+std::optional<rtc::IceServer> parseIceServer(const std::string &url) {
+	using RelayType = rtc::IceServer::RelayType;
+	const size_t npos = std::string::npos;
 
-	size_t schemeEnd = s.find(':');
-	size_t at = schemeEnd == std::string::npos ? std::string::npos : s.find('@', schemeEnd + 1);
-	size_t query = s.find('?');
-	if (at != std::string::npos && (query == std::string::npos || at < query)) {
-		std::string userinfo = s.substr(schemeEnd + 1, at - schemeEnd - 1);
+	std::string scheme = "stun";
+	size_t pos = 0;
+	size_t schemeEnd = url.find_first_of(":.@/?#");
+	if (schemeEnd != npos && schemeEnd > 0 && url[schemeEnd] == ':') {
+		scheme = url.substr(0, schemeEnd);
+		pos = schemeEnd + 1;
+	}
+	for (int i = 0; i < 2 && pos < url.size() && url[pos] == '/'; ++i)
+		++pos;
+
+	std::string username, password;
+	size_t at = url.find('@', pos);
+	if (at != npos) {
+		std::string userinfo = url.substr(pos, at - pos);
 		size_t colon = userinfo.find(':');
 		username = percentDecode(userinfo.substr(0, colon));
-		if (colon != std::string::npos)
+		if (colon != npos)
 			password = percentDecode(userinfo.substr(colon + 1));
-		s = s.substr(0, schemeEnd + 1) + s.substr(at + 1);
+		pos = at + 1;
 	}
 
-	// The string constructor passes the URL to the browser as it is.
-	rtc::IceServer server(s);
-	server.username = std::move(username);
-	server.password = std::move(password);
-	return server;
+	size_t hostEnd = std::min(url.find_first_of(":/?#", pos), url.size());
+	std::string hostname = percentDecode(url.substr(pos, hostEnd - pos));
+	if (hostname.empty())
+		return std::nullopt;
+
+	std::string service;
+	if (hostEnd < url.size() && url[hostEnd] == ':') {
+		size_t serviceEnd = std::min(url.find_first_of("/?#", hostEnd + 1), url.size());
+		service = url.substr(hostEnd + 1, serviceEnd - hostEnd - 1);
+	}
+
+	std::string query;
+	size_t queryStart = url.find_first_of("?#", hostEnd);
+	if (queryStart != npos && url[queryStart] == '?')
+		query = url.substr(queryStart + 1, url.find('#', queryStart) - queryStart - 1);
+
+	bool turn = true;
+	RelayType relayType = RelayType::TurnUdp;
+	if (scheme == "stun" || scheme == "STUN")
+		turn = false;
+	else if (scheme == "turns" || scheme == "TURNS")
+		relayType = RelayType::TurnTls;
+	else if (scheme != "turn" && scheme != "TURN")
+		return std::nullopt;
+
+	if (query.find("transport=udp") != npos)
+		relayType = RelayType::TurnUdp;
+	if (query.find("transport=tcp") != npos)
+		relayType = RelayType::TurnTcp;
+	if (query.find("transport=tls") != npos)
+		relayType = RelayType::TurnTls;
+
+	if (service.empty())
+		service = relayType == RelayType::TurnTls ? "5349" : "3478";
+	if (service.size() > 5 || service.find_first_not_of("0123456789") != npos)
+		return std::nullopt;
+	unsigned long port = std::stoul(service);
+	if (port > 65535)
+		return std::nullopt;
+
+	if (!turn)
+		return rtc::IceServer(hostname, static_cast<uint16_t>(port));
+	if (username.empty() || password.empty())
+		return std::nullopt;
+	return rtc::IceServer(hostname, static_cast<uint16_t>(port), username, password, relayType);
 }
 
 } // namespace
@@ -275,9 +329,18 @@ int rtcCreatePeerConnection(const rtcConfiguration *config) {
 	if (!config)
 		return RTC_ERR_INVALID;
 
+	if (config->iceServersCount > 0 && !config->iceServers)
+		return RTC_ERR_INVALID;
+
 	rtc::Configuration rtcConfig;
-	for (int i = 0; i < config->iceServersCount; ++i)
-		rtcConfig.iceServers.push_back(parseIceServer(config->iceServers[i]));
+	for (int i = 0; i < config->iceServersCount; ++i) {
+		if (!config->iceServers[i])
+			return RTC_ERR_INVALID;
+		std::optional<rtc::IceServer> server = parseIceServer(config->iceServers[i]);
+		if (!server)
+			return RTC_ERR_INVALID;
+		rtcConfig.iceServers.push_back(std::move(*server));
+	}
 	if (config->iceTransportPolicy == RTC_TRANSPORT_POLICY_RELAY)
 		rtcConfig.iceTransportPolicy = rtc::TransportPolicy::Relay;
 

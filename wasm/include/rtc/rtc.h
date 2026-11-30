@@ -29,7 +29,8 @@
 // - Negotiation is always automatic, rtcSetLocalDescription() does not exist.
 // - rtcConfiguration: only iceServers, iceServersCount and iceTransportPolicy are used, the rest is ignored. TURN
 //   credentials are taken from the server URL (turn:user:pass@host:port, percent-encoded) like in libdatachannel and
-//   handed to the browser separately.
+//   handed to the browser separately. A TURN server without both a username and a password is rejected with
+//   RTC_ERR_INVALID, because browsers refuse it.
 // - rtcMaxMessageSize() always returns 65536.
 // - rtcSetRemoteDescription() needs the type (offer, answer, pranswer or rollback); NULL, "" and "unspec" return
 //   RTC_ERR_INVALID instead of being guessed from the signaling state.
