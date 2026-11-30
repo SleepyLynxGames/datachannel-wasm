@@ -59,6 +59,9 @@ struct PeerRec {
 	rtcStateChangeCallbackFunc onState = nullptr;
 	rtcGatheringStateCallbackFunc onGathering = nullptr;
 	rtcDataChannelCallbackFunc onDataChannel = nullptr;
+
+	// Incoming channels that arrived before the data channel callback was set, handed over when it is.
+	std::vector<int> unclaimedChannels;
 };
 
 struct ChannelRec {
@@ -324,9 +327,14 @@ int rtcCreatePeerConnection(const rtcConfiguration *config) {
 	rec->pc->onDataChannel([id](std::shared_ptr<rtc::DataChannel> dc) {
 		CallbackScope scope;
 		PeerRec *peer = findPeer(id);
-		if (!peer || !peer->onDataChannel)
+		if (!peer)
 			return;
-		peer->onDataChannel(id, registerChannel(std::move(dc), true), peer->user);
+		int dcId = registerChannel(std::move(dc), true);
+		if (!peer->onDataChannel) {
+			peer->unclaimedChannels.push_back(dcId);
+			return;
+		}
+		peer->onDataChannel(id, dcId, peer->user);
 	});
 
 	g_peers[id] = std::move(rec);
@@ -345,8 +353,13 @@ int rtcClosePeerConnection(int pc) {
 }
 
 int rtcDeletePeerConnection(int pc) {
-	if (!eraseRecord(g_peers, g_deadPeers, pc))
+	PeerRec *peer = findPeer(pc);
+	if (!peer)
 		return RTC_ERR_INVALID;
+	std::vector<int> unclaimed = std::move(peer->unclaimedChannels);
+	eraseRecord(g_peers, g_deadPeers, pc);
+	for (int dc : unclaimed)
+		eraseRecord(g_channels, g_deadChannels, dc);
 	return RTC_ERR_SUCCESS;
 }
 
@@ -387,6 +400,26 @@ int rtcSetDataChannelCallback(int pc, rtcDataChannelCallbackFunc cb) {
 	if (!peer)
 		return RTC_ERR_INVALID;
 	peer->onDataChannel = cb;
+
+	// Hand over the channels that arrived before. The callback may delete the peer or clear itself, so the record is
+	// looked up again for every channel; what is left goes back to the list, or is deleted with the peer.
+	if (cb && !peer->unclaimedChannels.empty()) {
+		std::vector<int> channels = std::move(peer->unclaimedChannels);
+		peer->unclaimedChannels.clear();
+		for (auto it = channels.begin(); it != channels.end(); ++it) {
+			peer = findPeer(pc);
+			if (!peer) {
+				for (; it != channels.end(); ++it)
+					eraseRecord(g_channels, g_deadChannels, *it);
+				break;
+			}
+			if (!peer->onDataChannel) {
+				peer->unclaimedChannels.insert(peer->unclaimedChannels.begin(), it, channels.end());
+				break;
+			}
+			peer->onDataChannel(pc, *it, peer->user);
+		}
+	}
 	return RTC_ERR_SUCCESS;
 }
 
