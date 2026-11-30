@@ -259,7 +259,8 @@
       var peerConnection = WEBRTC.peerConnectionsMap[pc];
 			if(!peerConnection) return -1;
 			var maxChannels = peerConnection.sctp ? peerConnection.sctp.maxChannels : null;
-			return typeof maxChannels == 'number' ? Math.max(0, maxChannels - 1) : 65534;
+			// Before SCTP is up, the same default as libdatachannel.
+			return typeof maxChannels == 'number' ? Math.max(0, maxChannels - 1) : 1023;
 		},
 
 		wasm_rtcCreateDataChannel: function(pc, pLabel, unordered, maxRetransmits, maxPacketLifeTime, pProtocol, negotiated, id) {
