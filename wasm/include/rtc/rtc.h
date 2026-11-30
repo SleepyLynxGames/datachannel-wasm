@@ -43,12 +43,12 @@
 #ifndef RTC_C_API
 #define RTC_C_API
 
+#include <stdbool.h>
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-#include <stdbool.h>
-#include <stdint.h>
 
 #define RTC_C_EXPORT
 #define RTC_API
