@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.7)
 project(datachannel-wasm
-	DESCRIPTION "C++ WebRTC Data Channels for WebAssembly in browsers"
+	DESCRIPTION "C/C++ WebRTC Data Channels for WebAssembly in browsers"
 	VERSION 0.4.0
 	LANGUAGES CXX)
 
