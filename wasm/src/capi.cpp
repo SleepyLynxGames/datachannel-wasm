@@ -431,6 +431,9 @@ int rtcCreateDataChannelEx(int pc, const char *label, const rtcDataChannelInit *
 		return RTC_ERR_INVALID;
 	if (init && init->negotiated && !init->manualStream)
 		return RTC_ERR_INVALID;
+	// Browsers only let the application choose the stream of a negotiated channel.
+	if (init && init->manualStream && !init->negotiated)
+		return RTC_ERR_INVALID;
 
 	rtc::DataChannelInit options;
 	if (init) {

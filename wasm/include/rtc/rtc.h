@@ -33,6 +33,8 @@
 // - rtcMaxMessageSize() always returns 65536.
 // - rtcSetRemoteDescription() needs the type (offer, answer, pranswer or rollback); NULL, "" and "unspec" return
 //   RTC_ERR_INVALID instead of being guessed from the signaling state.
+// - rtcDataChannelInit: negotiated and manualStream must be set together, rtcCreateDataChannelEx() returns
+//   RTC_ERR_INVALID otherwise, because browsers always choose the stream of a channel that is not negotiated.
 // - After rtcClosePeerConnection(), the browser reports no more events (no state change to RTC_CLOSED).
 // - A channel received through rtcSetDataChannelCallback() is already live. Its open and closed state is reported by
 //   rtcIsOpen() and rtcIsClosed(), and messages received before rtcSetMessageCallback() are delivered when it is set.
