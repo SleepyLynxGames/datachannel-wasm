@@ -4,20 +4,20 @@
 
 datachannel-wasm is a C/C++ WebRTC Data Channels and WebSocket wrapper for [Emscripten](https://emscripten.org/) compatible with [libdatachannel](https://github.com/paullouisageneau/libdatachannel).
 
-datachannel-wasm exposes the same API as [libdatachannel](https://github.com/paullouisageneau/libdatachannel), and therefore allows to compile the same C++ code using Data Channels and WebSockets to WebAssembly for browsers in addition to native targets supported by libdatachannel. The interface is only a subset of the one of [libdatachannel](https://github.com/paullouisageneau/libdatachannel), in particular, tracks and media transport are not supported. See what is available in [wasm/include](https://github.com/paullouisageneau/datachannel-wasm/tree/master/wasm/include/rtc).
+datachannel-wasm exposes the same API as [libdatachannel](https://github.com/paullouisageneau/libdatachannel), and therefore allows to compile the same C++ code using Data Channels and WebSockets to WebAssembly for browsers in addition to native targets supported by libdatachannel. The interface is only a subset of the one of [libdatachannel](https://github.com/paullouisageneau/libdatachannel), in particular, tracks and media transport are not supported. See what is available in [wasm/include](wasm/include/rtc).
 
 The C API of libdatachannel (`rtc/rtc.h`) is also available for peer connections and data channels, so plain C code can use the same calls for native and WebAssembly. See [wasm/include/rtc/rtc.h](wasm/include/rtc/rtc.h) for the supported subset and the differences in behavior, in particular that TURN credentials are taken from the server URL (`turn:user:pass@host:port`) like in libdatachannel.
 
 These wrappers were originally written for my multiplayer game [Convergence](https://github.com/paullouisageneau/convergence) and were extracted from there to be easily reusable.
 
-datachannel-wasm is licensed under MIT, see [LICENSE](https://github.com/paullouisageneau/datachannel-wasm/blob/master/LICENSE).
+datachannel-wasm is licensed under MIT, see [LICENSE](LICENSE).
 
 ## Installation
 
 You just need to add datachannel-wasm as a submodule in your Emscripten project:
 
 ```bash
-$ git submodule add https://github.com/paullouisageneau/datachannel-wasm.git deps/datachannel-wasm
+$ git submodule add https://github.com/SleepyLynxGames/datachannel-wasm.git deps/datachannel-wasm
 $ git submodule update --init --recursive
 ```
 
@@ -32,7 +32,7 @@ target_link_libraries(YOUR_TARGET datachannel-wasm)
 Since datachannel-wasm is compatible with [libdatachannel](https://github.com/paullouisageneau/libdatachannel), you can easily leverage both to make the same C++ code compile to native (including Apple macOS and Microsoft Windows):
 
 ```bash
-$ git submodule add https://github.com/paullouisageneau/datachannel-wasm.git deps/datachannel-wasm
+$ git submodule add https://github.com/SleepyLynxGames/datachannel-wasm.git deps/datachannel-wasm
 $ git submodule add https://github.com/paullouisageneau/libdatachannel.git deps/libdatachannel
 $ git submodule update --init --recursive --depth 1
 ```
