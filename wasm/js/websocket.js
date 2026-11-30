@@ -22,6 +22,8 @@
 
 (function() {
 	var WebSocket = {
+		// Runtime helpers are only included, and the heap views only in scope, when the library asks for them.
+		$WEBSOCKET__deps: ['$stringToUTF8', '$lengthBytesUTF8', '$UTF8ToString', 'malloc', 'free'],
 		$WEBSOCKET: {
 			map: {},
 			nextId: 1,
@@ -93,7 +95,7 @@
 					var byteArray = new Uint8Array(evt.data);
 					var size = byteArray.byteLength;
 					var pBuffer = _malloc(size);
-					var heapBytes = new Uint8Array(Module['HEAPU8'].buffer, pBuffer, size);
+					var heapBytes = new Uint8Array(HEAPU8.buffer, pBuffer, size);
 					heapBytes.set(byteArray);
 					var userPointer = webSocket.rtcUserPointer || 0;
 					{{{ makeDynCall('viii', 'messageCallback') }}} (pBuffer, size, userPointer);
@@ -112,7 +114,7 @@
 			var webSocket = WEBSOCKET.map[ws];
 			if(webSocket.readyState != 1) return -1;
 			if(size >= 0) {
-				var heapBytes = new Uint8Array(Module['HEAPU8'].buffer, pBuffer, size);
+				var heapBytes = new Uint8Array(HEAPU8.buffer, pBuffer, size);
 				if(heapBytes.buffer instanceof ArrayBuffer) {
 					webSocket.send(heapBytes);
 				} else {
@@ -131,7 +133,7 @@
 		wsGetWebSocketUrl: function(ws) {
 			if(!ws) return 0;
 			var webSocket = WEBSOCKET.map[ws];
-			var url = WEBRTC.allocUTF8FromString(webSocket.url);
+			var url = WEBSOCKET.allocUTF8FromString(webSocket.url);
 			// url should be freed later in c++.
 			return url;
 		},

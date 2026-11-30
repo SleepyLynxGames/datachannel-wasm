@@ -22,6 +22,8 @@
 
 (function() {
 	var WebRTC = {
+		// Runtime helpers are only included, and the heap views only in scope, when the library asks for them.
+		$WEBRTC__deps: ['$stringToUTF8', '$lengthBytesUTF8', '$UTF8ToString', 'malloc', 'free'],
 		$WEBRTC: {
 			peerConnectionsMap: {},
 			dataChannelsMap: {},
@@ -174,7 +176,7 @@
 			if(typeof RTCPeerConnection == 'undefined') return 0;
 			var iceServers = [];
 			for(var i = 0; i < nIceServers; ++i) {
-				var heap = Module['HEAPU32'];
+				var heap = HEAPU32;
 				var pUrl = heap[pUrls/heap.BYTES_PER_ELEMENT + i];
 				var url = UTF8ToString(pUrl);
 				var pUsername = heap[pUsernames/heap.BYTES_PER_ELEMENT + i];
@@ -479,7 +481,7 @@
 					var byteArray = new Uint8Array(evt.data);
 					var size = byteArray.length;
 					var pBuffer = _malloc(size);
-					var heapBytes = new Uint8Array(Module['HEAPU8'].buffer, pBuffer, size);
+					var heapBytes = new Uint8Array(HEAPU8.buffer, pBuffer, size);
 					heapBytes.set(byteArray);
 					{{{ makeDynCall('viii', 'messageCallback') }}} (pBuffer, size, userPointer);
 					_free(pBuffer);
@@ -521,7 +523,7 @@
 			if(dataChannel.readyState != 'open') return -1;
 			try {
 				if(size >= 0) {
-					var heapBytes = new Uint8Array(Module['HEAPU8'].buffer, pBuffer, size);
+					var heapBytes = new Uint8Array(HEAPU8.buffer, pBuffer, size);
 					if(heapBytes.buffer instanceof ArrayBuffer) {
 						dataChannel.send(heapBytes);
 					} else {
