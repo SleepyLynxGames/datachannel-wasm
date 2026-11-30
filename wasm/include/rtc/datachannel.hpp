@@ -48,12 +48,9 @@ public:
 	void setBufferedAmountLowThreshold(size_t amount) override;
 
 private:
-	void triggerOpen() override;
-
 	int mId;
 	string mLabel;
 	string mProtocol;
-	bool mConnected;
 
 	static void OpenCallback(void *ptr);
 	static void ErrorCallback(const char *error, void *ptr);

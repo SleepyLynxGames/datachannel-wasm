@@ -36,6 +36,7 @@ extern int rtcGetDataChannelProtocol(int dc, char *buffer, int size);
 extern int rtcGetDataChannelUnordered(int dc);
 extern int rtcGetDataChannelMaxPacketLifeTime(int dc);
 extern int rtcGetDataChannelMaxRetransmits(int dc);
+extern int rtcIsDataChannelOpen(int dc);
 extern void rtcSetOpenCallback(int dc, void (*openCallback)(void *));
 extern void rtcSetErrorCallback(int dc, void (*errorCallback)(const char *, void *));
 extern void rtcSetMessageCallback(int dc, void (*messageCallback)(const char *, int, void *));
@@ -86,7 +87,7 @@ void DataChannel::BufferedAmountLowCallback(void *ptr) {
 	}
 }
 
-DataChannel::DataChannel(int id) : mId(id), mConnected(false) {
+DataChannel::DataChannel(int id) : mId(id) {
 	rtcSetUserPointer(mId, this);
 	rtcSetOpenCallback(mId, OpenCallback);
 	rtcSetErrorCallback(mId, ErrorCallback);
@@ -106,10 +107,7 @@ DataChannel::~DataChannel() {
 	rtcDeleteDataChannel(mId);
 }
 
-void DataChannel::close() {
-	mConnected = false;
-	rtcCloseDataChannel(mId);
-}
+void DataChannel::close() { rtcCloseDataChannel(mId); }
 
 bool DataChannel::send(message_variant message) {
 	if (!mId)
@@ -131,7 +129,9 @@ bool DataChannel::send(const byte *data, size_t size) {
 	return rtcSendMessage(mId, reinterpret_cast<const char *>(data), int(size)) >= 0;
 }
 
-bool DataChannel::isOpen() const { return mConnected; }
+// The browser's state: an incoming channel is already open when it is handed over, before the open
+// event.
+bool DataChannel::isOpen() const { return rtcIsDataChannelOpen(mId) != 0; }
 
 bool DataChannel::isClosed() const { return mId == 0; }
 
@@ -175,11 +175,6 @@ void DataChannel::setBufferedAmountLowThreshold(size_t amount) {
 		return;
 
 	rtcSetBufferedAmountLowThreshold(mId, int(amount));
-}
-
-void DataChannel::triggerOpen() {
-	mConnected = true;
-	Channel::triggerOpen();
 }
 
 } // namespace rtc
