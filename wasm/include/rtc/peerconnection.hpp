@@ -31,6 +31,7 @@
 #include "reliability.hpp"
 
 #include <functional>
+#include <new>
 #include <optional>
 #include <variant>
 
@@ -78,6 +79,10 @@ public:
 	PeerConnection(const Configuration &config);
 	~PeerConnection();
 
+	// Same as the constructor, but returns nullptr instead of throwing when the browser does not
+	// support WebRTC or refuses the configuration.
+	static unique_ptr<PeerConnection> create(const Configuration &config);
+
 	void close();
 
 	State state() const;
@@ -88,6 +93,7 @@ public:
 	optional<Description> remoteDescription() const;
 	uint16_t maxDataChannelId() const;
 
+	// Returns nullptr when the browser refuses the channel, for instance a negotiated id in use.
 	shared_ptr<DataChannel> createDataChannel(const string &label, DataChannelInit init = {});
 
 	void setRemoteDescription(const Description &description);
@@ -119,6 +125,8 @@ protected:
 	std::function<void(SignalingState state)> mSignalingStateChangeCallback;
 
 private:
+	PeerConnection(const Configuration &config, std::nothrow_t);
+
 	int mId;
 	State mState = State::New;
 	IceState mIceState = IceState::New;

@@ -25,7 +25,9 @@
 //
 // Peers and channels share one id space, like in libdatachannel, so rtcSetUserPointer() can take either. Callbacks are
 // registered once on the C++ objects and look the record up by id, because the browser can report something after the
-// record is gone. Exceptions are not enabled in the Emscripten build by default, so nothing here throws or catches.
+// record is gone. Exceptions are not enabled in the Emscripten build by default, so nothing here throws or catches,
+// and only the non-throwing paths of the C++ wrappers are used: PeerConnection::create(), and calls on a peer only
+// while it is open.
 
 #include "rtc/rtc.h"
 #include "rtc/rtc.hpp"
@@ -224,10 +226,14 @@ int rtcCreatePeerConnection(const rtcConfiguration *config) {
 	if (config->iceTransportPolicy == RTC_TRANSPORT_POLICY_RELAY)
 		rtcConfig.iceTransportPolicy = rtc::TransportPolicy::Relay;
 
+	std::unique_ptr<rtc::PeerConnection> pc = rtc::PeerConnection::create(rtcConfig);
+	if (!pc)
+		return RTC_ERR_FAILURE;
+
 	int id = g_nextId++;
 	auto rec = std::make_unique<PeerRec>();
 	rec->id = id;
-	rec->pc = std::make_unique<rtc::PeerConnection>(rtcConfig);
+	rec->pc = std::move(pc);
 
 	rec->pc->onLocalDescription([id](const rtc::Description &description) {
 		PeerRec *peer = findPeer(id);
@@ -329,7 +335,13 @@ int rtcSetRemoteDescription(int pc, const char *sdp, const char *type) {
 	if (!peer || !sdp || !type || peer->closed)
 		return RTC_ERR_INVALID;
 
-	peer->pc->setRemoteDescription(rtc::Description(std::string(sdp), std::string(type)));
+	// The browser throws on any other type.
+	std::string typeString(type);
+	if (typeString != "offer" && typeString != "answer" && typeString != "pranswer" &&
+	    typeString != "rollback")
+		return RTC_ERR_INVALID;
+
+	peer->pc->setRemoteDescription(rtc::Description(std::string(sdp), std::move(typeString)));
 	return RTC_ERR_SUCCESS;
 }
 
